@@ -1,0 +1,40 @@
+#!/sbin/openrc-run
+
+name="tailscale-router"
+description="Tailscale Subnet Router"
+
+pidfile="/run/${RC_SVCNAME}.pid"
+command="/usr/local/bin/tailscale-setup.sh"
+command_background="yes"
+start_stop_daemon_args="--stdout /var/log/tailscale-router.log --stderr /var/log/tailscale-router.log"
+
+depend() {
+    need net
+    after firewall
+}
+
+start_pre() {
+    checkpath --directory --owner root:root --mode 0755 /var/lib/tailscale
+    checkpath --directory --owner root:root --mode 0755 /var/run/tailscale
+
+    # Source configuration file
+    if [ -f /etc/conf.d/tailscale-router ]; then
+        . /etc/conf.d/tailscale-router
+        export TAILSCALE_AUTH_KEY
+        export TAILSCALE_HOSTNAME
+        export TAILSCALE_ROUTES
+        export TAILSCALE_EXIT_NODE
+    fi
+
+    if [ -z "$TAILSCALE_AUTH_KEY" ]; then
+        eerror "TAILSCALE_AUTH_KEY environment variable is required"
+        eerror "Check /etc/conf.d/tailscale-router configuration file"
+        return 1
+    fi
+}
+
+stop() {
+    ebegin "Stopping ${name}"
+    start-stop-daemon --stop --pidfile "${pidfile}"
+    eend $?
+}
